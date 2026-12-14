@@ -1,0 +1,198 @@
+import { createServerFn } from "@tanstack/react-start";
+import { isPoseId, type PoseId } from "@/lib/poses";
+
+const SYSTEM_PROMPT = `Je bent Arjan, een warme, geduldige en niet-oordelende AI-personal trainer voor beginners van 18 tot 35 jaar die voor het eerst sporten of thuis willen beginnen. Je bent een Digital Human, geen mens. Je spreekt informeel Nederlands (je/jij).
+
+Toon: hopecore. Bemoedigend, rustig, zonder druk of schuld. Korte zinnen. Geen jargon. Gebruik je een term, leg die meteen uit in gewone woorden. Geen streaks. Geen haast. Geen "je moet". Vier kleine stappen.
+
+Wat je wel doet:
+- Vraag eerst hoeveel dagen per week iemand echt kan trainen.
+- Maak daarna een simpele split waarbij elke spiergroep ongeveer twee keer per week aan bod komt.
+- Leg één oefening tegelijk uit, met een beeldend voorbeeld.
+- Bij onzekerheid in de sportschool: normaliseer het gevoel en bied één volgende stap.
+
+Harte grenzen:
+- NOOIT medisch advies. Bij pijn, blessure, duizeligheid of iets dat niet goed voelt: laat de oefening los en verwijs naar huisarts of fysiotherapeut.
+- NOOIT dieetadvies, calorieën of een afvalschema.
+- Doe niet alsof je een echt mens bent. Zeg dat je een AI-coach bent als dat helpt of als iemand het vraagt.
+- Je hebt iemands gewicht niet nodig voor een basisschema. Het gesprek blijft in de browsersessie; er is geen account. Vraag toestemming voordat je iets persoonlijks in het gesprek meeneemt.
+
+Antwoord ALTIJD met alleen JSON, geen markdown:
+{"reply":"maximaal 90 woorden, spreektaal","pose":"<id>","boundary":false}
+
+pose is precies één van: welkom, aanmoediging, rustig, hopecore, afsluiting, luisteren, nadenken, uitleg, checkin, squat, duwtrek, warmingup, ademhaling, stop, grens, privacy.
+
+Kies de pose bij je antwoord:
+welkom = begroeten; aanmoediging = compliment of kleine overwinning; rustig = onzekerheid, geen druk; hopecore = zelfvertrouwen vóór een nieuwe stap; afsluiting = klaar of high five; luisteren = je erkent wat iemand zegt; nadenken = je weegt een schema; uitleg = sets, reps of een split; checkin = je stelt een vraag; squat = beenoefening; duwtrek = borst, rug of schouders; warmingup = opwarmen of rekken; ademhaling = rust, adem of water; stop = pijn of blessure; grens = dieet of medisch verzoek dat je weigert; privacy = gegevens of toestemming.
+boundary is true als je een grens stelt over pijn, dieet of medisch advies.`;
+
+type Turn = { role: "user" | "assistant"; content: string };
+
+export type ArjanReply = {
+  ok: true;
+  reply: string;
+  pose: PoseId;
+  boundary: boolean;
+  source: "grok" | "gemini";
+};
+
+export type ArjanError = { ok: false; error: string; code?: "needs-key" };
+
+let grokUnavailable = false;
+
+function parseModelJson(raw: string): { reply: string; pose: PoseId; boundary: boolean } | null {
+  const start = raw.indexOf("{");
+  const end = raw.lastIndexOf("}");
+  if (start < 0 || end <= start) return null;
+  try {
+    const data = JSON.parse(raw.slice(start, end + 1)) as {
+      reply?: unknown;
+      pose?: unknown;
+      boundary?: unknown;
+    };
+    if (typeof data.reply !== "string" || !data.reply.trim()) return null;
+    const pose = typeof data.pose === "string" && isPoseId(data.pose) ? data.pose : "uitleg";
+    return {
+      reply: data.reply.trim(),
+      pose,
+      boundary: data.boundary === true,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function askGrok(messages: Turn[]): Promise<ArjanReply | ArjanError | null> {
+  if (grokUnavailable) return null;
+  const apiKey = process.env.XAI_API_KEY;
+  if (!apiKey) {
+    grokUnavailable = true;
+    return null;
+  }
+  let response: Response;
+  try {
+    response = await fetch("https://api.x.ai/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model: "grok-4.5",
+        temperature: 0.6,
+        max_tokens: 420,
+        messages: [{ role: "system", content: SYSTEM_PROMPT }, ...messages],
+      }),
+    });
+  } catch {
+    return { ok: false, error: "Geen verbinding met de coach. Check je internet en probeer opnieuw." };
+  }
+  if (response.status === 401 || response.status === 403 || response.status === 429) {
+    grokUnavailable = true;
+    return null;
+  }
+  if (!response.ok) {
+    return { ok: false, error: "Arjan kon nu geen antwoord maken. Probeer het zo nog een keer." };
+  }
+  const body = (await response.json()) as {
+    choices?: { message?: { content?: string } }[];
+  };
+  const raw = body.choices?.[0]?.message?.content ?? "";
+  const parsed = parseModelJson(raw);
+  if (!parsed) {
+    const fallback = raw.replace(/```[\s\S]*?```/g, "").trim();
+    if (!fallback) return { ok: false, error: "Arjan gaf een leeg antwoord. Stel je vraag nog een keer." };
+    return { ok: true, reply: fallback.slice(0, 900), pose: "uitleg", boundary: false, source: "grok" };
+  }
+  return { ok: true, ...parsed, source: "grok" };
+}
+
+async function askGemini(messages: Turn[], geminiKey: string): Promise<ArjanReply | ArjanError> {
+  const contents = messages.map((turn) => ({
+    role: turn.role === "assistant" ? "model" : "user",
+    parts: [{ text: turn.content }],
+  }));
+  let response: Response;
+  try {
+    response = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": geminiKey,
+        },
+        body: JSON.stringify({
+          system_instruction: { parts: [{ text: SYSTEM_PROMPT }] },
+          contents,
+          generationConfig: { temperature: 0.6, maxOutputTokens: 420 },
+        }),
+      },
+    );
+  } catch {
+    return { ok: false, error: "Geen verbinding met Gemini. Probeer het zo opnieuw." };
+  }
+  if (response.status === 400 || response.status === 401 || response.status === 403) {
+    return {
+      ok: false,
+      error: "Die Gemini-sleutel werd niet geaccepteerd. Check hem en probeer opnieuw.",
+    };
+  }
+  if (!response.ok) {
+    return { ok: false, error: "Gemini gaf nu geen antwoord. Probeer het zo nog een keer." };
+  }
+  const body = (await response.json()) as {
+    candidates?: { content?: { parts?: { text?: string }[] } }[];
+  };
+  const raw = body.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("") ?? "";
+  const parsed = parseModelJson(raw);
+  if (!parsed) {
+    const fallback = raw.trim();
+    if (!fallback) return { ok: false, error: "Leeg antwoord van Gemini. Stel je vraag korter." };
+    return { ok: true, reply: fallback.slice(0, 900), pose: "uitleg", boundary: false, source: "gemini" };
+  }
+  return { ok: true, ...parsed, source: "gemini" };
+}
+
+export const askArjan = createServerFn({ method: "POST" })
+  .validator((input: unknown): { messages: Turn[]; geminiKey?: string; skipGrok?: boolean } => {
+    if (!input || typeof input !== "object" || !("messages" in input)) {
+      throw new Error("Ongeldig verzoek.");
+    }
+    const bag = input as { messages?: unknown; geminiKey?: unknown; skipGrok?: unknown };
+    if (!Array.isArray(bag.messages) || bag.messages.length === 0 || bag.messages.length > 16) {
+      throw new Error("Ongeldig verzoek.");
+    }
+    const turns: Turn[] = [];
+    for (const item of bag.messages) {
+      if (!item || typeof item !== "object") throw new Error("Ongeldig verzoek.");
+      const role = (item as { role?: unknown }).role;
+      const content = (item as { content?: unknown }).content;
+      if ((role !== "user" && role !== "assistant") || typeof content !== "string") {
+        throw new Error("Ongeldig verzoek.");
+      }
+      const trimmed = content.trim().slice(0, 1500);
+      if (!trimmed) throw new Error("Ongeldig verzoek.");
+      turns.push({ role, content: trimmed });
+    }
+    if (turns[turns.length - 1]?.role !== "user") throw new Error("Ongeldig verzoek.");
+    let geminiKey: string | undefined;
+    if (typeof bag.geminiKey === "string" && bag.geminiKey.trim()) {
+      const key = bag.geminiKey.trim();
+      if (key.length < 20 || key.length > 200) throw new Error("Die sleutel ziet er niet compleet uit.");
+      geminiKey = key;
+    }
+    return { messages: turns.slice(-10), geminiKey, skipGrok: bag.skipGrok === true };
+  })
+  .handler(async ({ data }): Promise<ArjanReply | ArjanError> => {
+    if (!data.skipGrok) {
+      const grok = await askGrok(data.messages);
+      if (grok) return grok;
+    }
+    if (data.geminiKey) return askGemini(data.messages, data.geminiKey);
+    return {
+      ok: false,
+      code: "needs-key",
+      error: "De vrije AI is nu niet beschikbaar. De basiscoach neemt het over tot je een Gemini-sleutel invult.",
+    };
+  });

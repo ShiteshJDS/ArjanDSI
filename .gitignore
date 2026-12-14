@@ -1,0 +1,15 @@
+# Dependencies and build output
+node_modules/
+dist/
+.vercel/
+.grok/
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+
+# Logs and OS/editor files
+*.log
+.DS_Store
+Thumbs.db
