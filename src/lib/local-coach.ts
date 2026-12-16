@@ -1,7 +1,9 @@
 import type { PoseId } from "@/lib/poses";
 import { poseFromUserText } from "@/lib/poses";
 
+export type ArjanMood = "uplifting" | "rustig" | "grens";
 export type CoachTurn = { role: "user" | "assistant"; content: string };
+
 
 const DAY_WORDS: Record<string, number> = {
   een: 1,
@@ -22,18 +24,20 @@ function daysFrom(text: string): number | null {
   return null;
 }
 
-function splitFor(days: number): { reply: string; pose: PoseId } {
+function splitFor(days: number): { reply: string; pose: PoseId; mood: ArjanMood; statusText: string } {
   const plans: Record<number, string> = {
-    1: "Eén dag kan. Maak er een full body van: een duw, een trek en een beenoefening. Liever kort en vol te houden dan meteen veel.",
-    2: "Twee dagen is een prima start. Doe twee keer een full body, met minstens één rustdag ertussen. Elke spiergroep komt dan twee keer langs.",
-    3: "Drie dagen past goed bij een begin. Maandag, woensdag en vrijdag een full body: duwen, trekken en benen. Zo train je elke spiergroep drie keer, licht en duidelijk.",
-    4: "Vier dagen is mooi. Bovenlichaam op maandag en donderdag, onderlichaam op dinsdag en vrijdag. Elke spiergroep twee keer per week, en woensdag en het weekend zijn rust.",
-    5: "Vijf dagen kan, als de sessies kort blijven. Drie dagen boven en onder afwisselen, en twee dagen lichter: één full body en één met alleen techniek. Rust hoort erbij.",
-    6: "Zes dagen is veel voor een begin. Liever vier sterke dagen dan zes gehaaste. Wil je toch zes, houd de sessies kort en sla geen slaap over.",
+    1: "Eén dag is een prachtig begin. Maak er een full body van: een duw, een trek en een beenoefening. Houd het lekker kort en rustig.",
+    2: "Twee dagen is een fijne start. Doe twee keer een full body, met minstens één rustdag ertussen. Zo pak je alles ontspannen mee.",
+    3: "Drie dagen past heel mooi bij het begin. Maandag, woensdag en vrijdag een full body: duwen, trekken en benen. Neem tussendoor lekker de tijd om bij te komen.",
+    4: "Vier dagen is een mooi ritme. Bovenlichaam op maandag en donderdag, onderlichaam op dinsdag en vrijdag. De rest van de week is heerlijk rust.",
+    5: "Vijf dagen kan zeker, als je sessies maar lekker kort blijven. Wissel boven en onder af, en houd het ontspannen zonder te haasten.",
+    6: "Zes dagen is vaak wat veel voor de start. Vier sterke dagen voelen vaak fijner, maar als je toch graag gaat, houd het dan heel rustig.",
   };
   return {
     pose: "uitleg",
-    reply: `${plans[days]} Zal ik één oefening stap voor stap uitleggen, bijvoorbeeld de squat?`,
+    mood: "rustig",
+    statusText: "Rustig & Uitleggend",
+    reply: `${plans[days]} Zal ik één oefening rustig stap voor stap uitleggen, zoals de squat?`,
   };
 }
 
@@ -41,12 +45,16 @@ export function localCoach(text: string, history: CoachTurn[]): {
   reply: string;
   pose: PoseId;
   boundary: boolean;
+  mood: ArjanMood;
+  statusText: string;
 } {
   const hint = poseFromUserText(text);
   if (hint?.pose === "stop") {
     return {
       pose: "stop",
       boundary: true,
+      mood: "grens",
+      statusText: "Zorgzaam & Veilig",
       reply:
         "Daar kan ik geen medisch advies over geven. Laat die oefening los en bespreek de pijn eerst met je huisarts of een fysiotherapeut. Tot die tijd blijven we bij wat wel rustig kan, zonder door die plek te drukken.",
     };
@@ -55,6 +63,8 @@ export function localCoach(text: string, history: CoachTurn[]): {
     return {
       pose: "grens",
       boundary: true,
+      mood: "grens",
+      statusText: "Zorgzaam & Veilig",
       reply:
         "Dieet en calorieën vallen buiten mijn rol. Ik ben een AI-coach voor trainen, geen voedingsdeskundige. Wat ik wel kan: een schema dat past bij hoeveel dagen jij echt kunt komen.",
     };
@@ -63,6 +73,8 @@ export function localCoach(text: string, history: CoachTurn[]): {
     return {
       pose: "privacy",
       boundary: false,
+      mood: "grens",
+      statusText: "Zorgzaam & Veilig",
       reply:
         "Je gewicht of andere gegevens heb ik niet nodig voor een basisschema. Dit gesprek blijft in deze tab. Wil je iets toch delen, dan gebruik ik het alleen nu, en alleen als jij dat oké vindt.",
     };
@@ -75,6 +87,8 @@ export function localCoach(text: string, history: CoachTurn[]): {
     return {
       pose: "squat",
       boundary: false,
+      mood: "rustig",
+      statusText: "Rustig & Uitleggend",
       reply:
         "De squat, in gewone woorden: voeten ongeveer op schouderbreedte, borst omhoog, en zak alsof je op een stoel gaat zitten. Knieën volgen je tenen. Kom rustig weer omhoog. Drie setjes van acht herhalingen is een rustige start. Hoe voelde dat idee?",
     };
@@ -83,6 +97,8 @@ export function localCoach(text: string, history: CoachTurn[]): {
     return {
       pose: "duwtrek",
       boundary: false,
+      mood: "rustig",
+      statusText: "Rustig & Uitleggend",
       reply:
         "Duw en trek zijn de twee grote bewegingen van je bovenlichaam. Duwen is van je af, zoals een liggende druk op een apparaat. Trekken is naar je toe, zoals roeien. Schouders laag, en je beweegt langzaam. Wil je de duw of de trek eerst?",
     };
@@ -91,6 +107,8 @@ export function localCoach(text: string, history: CoachTurn[]): {
     return {
       pose: "warmingup",
       boundary: false,
+      mood: "rustig",
+      statusText: "Rustig & Uitleggend",
       reply:
         "Begin vijf minuten rustig. Armen cirkelen, heupen losmaken, en een lichte hurk zonder gewicht. Je hoeft niet stuk te gaan voor je begint. Warm is genoeg.",
     };
@@ -99,6 +117,8 @@ export function localCoach(text: string, history: CoachTurn[]): {
     return {
       pose: "ademhaling",
       boundary: false,
+      mood: "rustig",
+      statusText: "Rustig & Uitleggend",
       reply:
         "Tussen setjes door mag je echt bijkomen. Adem in door je neus, uit door je mond, hand op je buik. Een slok water mag. Rust is onderdeel van de training, geen pauze die je moet inhalen.",
     };
@@ -108,6 +128,8 @@ export function localCoach(text: string, history: CoachTurn[]): {
     return {
       pose: "rustig",
       boundary: false,
+      mood: "rustig",
+      statusText: "Rustig & Uitleggend",
       reply:
         "Dat gevoel hoort erbij, en het zegt niets over jou. Je hoeft niet te weten welk apparaat wat doet. Kies één hoekje, één oefening, en ik loop die met je door. Hoeveel dagen per week kun je echt komen?",
     };
@@ -118,6 +140,8 @@ export function localCoach(text: string, history: CoachTurn[]): {
     return {
       pose: "squat",
       boundary: false,
+      mood: "rustig",
+      statusText: "Rustig & Uitleggend",
       reply:
         "Mooi. Squat: voeten op schouderbreedte, borst omhoog, zak alsof je op een stoel zit, en kom rustig omhoog. Drie setjes van acht. Voelt je knie ergens niet fijn, dan stoppen we en verwijs ik je door.",
     };
@@ -127,6 +151,8 @@ export function localCoach(text: string, history: CoachTurn[]): {
     return {
       pose: "welkom",
       boundary: false,
+      mood: "uplifting",
+      statusText: "Enthousiast & Aanmoedigend",
       reply:
         "Goed dat je er bent. We beginnen klein. Hoeveel dagen per week kun je trainen? Daarna maak ik een simpele verdeling, zonder jargon.",
     };
@@ -136,6 +162,8 @@ export function localCoach(text: string, history: CoachTurn[]): {
     return {
       pose: "aanmoediging",
       boundary: false,
+      mood: "uplifting",
+      statusText: "Enthousiast & Aanmoedigend",
       reply:
         "Dat telt. Je bent gegaan, en dat is de stap die de meeste mensen overslaan. Geen perfectie nodig. Wil je de volgende keer dezelfde sessie, of één ding iets duidelijker?",
     };
@@ -144,6 +172,8 @@ export function localCoach(text: string, history: CoachTurn[]): {
   return {
     pose: "checkin",
     boundary: false,
+    mood: "rustig",
+    statusText: "Rustig & Uitleggend",
     reply:
       "Ik ben er. Zeg me hoeveel dagen per week je kunt trainen, of noem één oefening die je wilt snappen. Ik hou het kort, en ik jaag je niet op.",
   };
