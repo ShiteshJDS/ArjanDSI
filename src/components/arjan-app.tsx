@@ -24,7 +24,7 @@ const SKIP_GROK_KEY = "arjan-skip-grok";
 const WELCOME: ChatMessage = {
   id: "welcome",
   role: "assistant",
-  text: "Hoi! Wat goed dat je er bent — die eerste stap heb je al gezet. Ik ben Arjan, jouw digitale AI-coach. Geen haast, geen oordeel: waar zullen we vandaag samen rustig mee beginnen?",
+  text: "Hoi! Wat goed dat je er bent, die eerste stap heb je al gezet. Ik ben Arjan, jouw digitale coach. Zonder haast of oordeel: waar zullen we vandaag samen rustig mee beginnen?",
   pose: "welkom",
   mood: "uplifting",
   statusText: "Enthousiast & Aanmoedigend",
