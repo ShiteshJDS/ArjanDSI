@@ -25,7 +25,7 @@ const WELCOME: ChatMessage = {
   id: "welcome",
   role: "assistant",
   text: "Hoi! Wat goed dat je er bent, die eerste stap heb je al gezet. Ik ben Arjan, jouw digitale coach. Zonder haast of oordeel: waar zullen we vandaag samen rustig mee beginnen?",
-  pose: "welkom",
+  pose: "hopecore",
   mood: "uplifting",
   statusText: "Enthousiast & Aanmoedigend",
 };
@@ -65,7 +65,7 @@ function loadSession(): {
     if (!Array.isArray(data.messages) || !data.messages.some((message) => message.role === "user")) {
       return null;
     }
-    const pose = data.pose && POSE_IDS.includes(data.pose) ? data.pose : "welkom";
+    const pose = data.pose && POSE_IDS.includes(data.pose) ? data.pose : "hopecore";
     const fallback = deriveFallbackMood(pose);
     return {
       messages: data.messages.slice(-24),
@@ -126,7 +126,7 @@ export function ArjanApp() {
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([WELCOME]);
-  const [pose, setPose] = useState<PoseId>("welkom");
+  const [pose, setPose] = useState<PoseId>("hopecore");
   const [currentMood, setCurrentMood] = useState<ArjanMood>("uplifting");
   const [currentStatusText, setCurrentStatusText] = useState<string>("Enthousiast & Aanmoedigend");
   const [open, setOpen] = useState(false);
@@ -571,7 +571,7 @@ export function ArjanApp() {
     stopSpeaking();
     skipSpeak.current = true;
     setMessages([WELCOME]);
-    setPose("welkom");
+    setPose("hopecore");
     setCurrentMood("uplifting");
     setCurrentStatusText("Enthousiast & Aanmoedigend");
     setDraft("");
