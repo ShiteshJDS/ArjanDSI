@@ -143,7 +143,7 @@ export function ArjanApp() {
   const [micNote, setMicNote] = useState("");
   const skipSpeak = useRef(true);
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const clipCache = useRef > (new Map());
+  const clipCache = useRef<Map<string, string>>(new Map());
   const heardRef = useRef("");
   const discardRef = useRef(false);
   const silenceRef = useRef<number | null>(null);
