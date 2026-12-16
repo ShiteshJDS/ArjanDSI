@@ -684,7 +684,7 @@ export function ArjanApp() {
               Goed dat je er bent. We doen dit stap voor stap.
             </p>
             <p className="mt-1 text-sm text-muted">
-              Ik ben een AI, geen mens. Bij pijn verwijs ik je door. Ik geef geen dieetadvies.
+              Ik ben een AI, geen mens.
             </p>
           </div>
           <div className="arjan-starters">
