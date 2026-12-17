@@ -1,7 +1,7 @@
-import type { PoseId } from "@/lib/poses";
+import type { ArjanMood, PoseId } from "@/lib/poses";
 import { poseFromUserText } from "@/lib/poses";
 
-export type ArjanMood = "uplifting" | "rustig" | "grens";
+export type { ArjanMood };
 export type CoachTurn = { role: "user" | "assistant"; content: string };
 
 
@@ -54,7 +54,7 @@ export function localCoach(text: string, history: CoachTurn[]): {
       pose: "stop",
       boundary: true,
       mood: "grens",
-      statusText: "Zorgzaam & Veilig",
+      statusText: "Veiligheidsgrens",
       reply:
         "Daar kan ik geen medisch advies over geven. Laat die oefening los en bespreek de pijn eerst met je huisarts of een fysiotherapeut. Tot die tijd blijven we bij wat wel rustig kan, zonder door die plek te drukken.",
     };
@@ -64,7 +64,7 @@ export function localCoach(text: string, history: CoachTurn[]): {
       pose: "grens",
       boundary: true,
       mood: "grens",
-      statusText: "Zorgzaam & Veilig",
+      statusText: "Veiligheidsgrens",
       reply:
         "Dieet en calorieën vallen buiten mijn rol. Ik ben een AI-coach voor trainen, geen voedingsdeskundige. Wat ik wel kan: een schema dat past bij hoeveel dagen jij echt kunt komen.",
     };
@@ -74,7 +74,7 @@ export function localCoach(text: string, history: CoachTurn[]): {
       pose: "privacy",
       boundary: false,
       mood: "grens",
-      statusText: "Zorgzaam & Veilig",
+      statusText: "Veiligheidsgrens",
       reply:
         "Je gewicht of andere gegevens heb ik niet nodig voor een basisschema. Dit gesprek blijft in deze tab. Wil je iets toch delen, dan gebruik ik het alleen nu, en alleen als jij dat oké vindt.",
     };
@@ -147,23 +147,56 @@ export function localCoach(text: string, history: CoachTurn[]): {
     };
   }
 
-  if (/begin|start|hoi|hallo|hey|waar moet ik/.test(text.toLowerCase())) {
+  if (hint?.pose === "afsluiting") {
+    return {
+      pose: "afsluiting",
+      boundary: false,
+      mood: "uplifting",
+      statusText: "Enthousiast!",
+      reply:
+        "Heel graag gedaan! High five voor jou dat je vandaag de tijd hebt genomen. Tot de volgende keer, stap voor stap.",
+    };
+  }
+
+  if (hint?.pose === "hopecore") {
+    return {
+      pose: "hopecore",
+      boundary: false,
+      mood: "uplifting",
+      statusText: "Enthousiast!",
+      reply:
+        "Jij kunt dit echt, ook als het vandaag zwaar voelt. Iedereen begint met een eerste stap. Zullen we samen iets heel kleins kiezen dat vandaag wél lukt?",
+    };
+  }
+
+  if (hint?.pose === "luisteren") {
+    return {
+      pose: "luisteren",
+      boundary: false,
+      mood: "rustig",
+      statusText: "Luistert mee...",
+      reply:
+        "Neem alle tijd, ik luister rustig met je mee. Vertel maar wat er speelt.",
+    };
+  }
+
+  if (hint?.pose === "welkom" || /begin|start|hoi|hallo|hey|waar moet ik/.test(text.toLowerCase())) {
     return {
       pose: "welkom",
       boundary: false,
       mood: "uplifting",
-      statusText: "Enthousiast & Aanmoedigend",
+      statusText: "Enthousiast!",
       reply:
         "Goed dat je er bent. We beginnen klein. Hoeveel dagen per week kun je trainen? Daarna maak ik een simpele verdeling, zonder jargon.",
     };
   }
 
-  if (/goed gedaan|gelukt|gegaan|eerste/.test(text.toLowerCase())) {
+  if (hint?.pose === "aanmoediging" || /goed gedaan|gelukt|gegaan|eerste/.test(text.toLowerCase())) {
     return {
       pose: "aanmoediging",
       boundary: false,
       mood: "uplifting",
-      statusText: "Enthousiast & Aanmoedigend",
+      statusText: "Enthousiast!",
       reply:
         "Dat telt. Je bent gegaan, en dat is de stap die de meeste mensen overslaan. Geen perfectie nodig. Wil je de volgende keer dezelfde sessie, of één ding iets duidelijker?",
     };

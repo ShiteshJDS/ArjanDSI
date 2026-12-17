@@ -2,9 +2,17 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { KeyRound, Mic, RotateCcw, Send, Volume2, VolumeX, X } from "lucide-react";
 import { askArjan } from "@/lib/arjan.functions";
-import { localCoach, type ArjanMood } from "@/lib/local-coach";
+import { localCoach } from "@/lib/local-coach";
 import { hearArjan, speakArjan } from "@/lib/speak.functions";
-import { POSE_IDS, POSE_LABEL, poseFromUserText, poseSrc, type PoseId } from "@/lib/poses";
+import {
+  moodForPose,
+  POSE_IDS,
+  POSE_LABEL,
+  poseFromUserText,
+  poseSrc,
+  type ArjanMood,
+  type PoseId,
+} from "@/lib/poses";
 
 type ChatMessage = {
   id: string;
@@ -27,7 +35,7 @@ const WELCOME: ChatMessage = {
   text: "Hoi! Wat goed dat je er bent, die eerste stap heb je al gezet. Ik ben Arjan, jouw digitale coach. Zonder haast of oordeel: waar zullen we vandaag samen rustig mee beginnen?",
   pose: "hopecore",
   mood: "uplifting",
-  statusText: "Enthousiast & Aanmoedigend",
+  statusText: "Enthousiast!",
 };
 
 const STARTERS = [
@@ -36,16 +44,6 @@ const STARTERS = [
   "Kun je een squat uitleggen?",
   "Mijn knie doet soms pijn.",
 ];
-
-function deriveFallbackMood(pose: PoseId, boundary?: boolean): { mood: ArjanMood; statusText: string } {
-  if (boundary || pose === "stop" || pose === "grens" || pose === "privacy") {
-    return { mood: "grens", statusText: "Zorgzaam & Veilig" };
-  }
-  if (pose === "welkom" || pose === "aanmoediging" || pose === "hopecore" || pose === "afsluiting") {
-    return { mood: "uplifting", statusText: "Enthousiast & Aanmoedigend" };
-  }
-  return { mood: "rustig", statusText: "Rustig & Uitleggend" };
-}
 
 function loadSession(): {
   messages: ChatMessage[];
@@ -66,7 +64,7 @@ function loadSession(): {
       return null;
     }
     const pose = data.pose && POSE_IDS.includes(data.pose) ? data.pose : "hopecore";
-    const fallback = deriveFallbackMood(pose);
+    const fallback = moodForPose(pose);
     return {
       messages: data.messages.slice(-24),
       pose,
@@ -108,30 +106,179 @@ function blobToBase64(blob: Blob) {
   });
 }
 
-function browserVoice(text: string) {
-  if (typeof window === "undefined" || !window.speechSynthesis) return;
-  window.speechSynthesis.cancel();
-  const utter = new SpeechSynthesisUtterance(text);
-  utter.lang = "nl-NL";
-  utter.rate = 0.96;
-  const dutch = window.speechSynthesis.getVoices().find((voice) => voice.lang.toLowerCase().startsWith("nl"));
-  if (dutch) utter.voice = dutch;
-  window.speechSynthesis.speak(utter);
+function browserVoice(text: string, onStart: () => void, onDone: () => void) {
+  if (typeof window === "undefined" || !window.speechSynthesis) {
+    onDone();
+    return;
+  }
+  try {
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = "nl-NL";
+    utter.rate = 0.96;
+    const dutch = window.speechSynthesis
+      .getVoices()
+      .find((voice) => voice.lang.toLowerCase().startsWith("nl"));
+    if (dutch) utter.voice = dutch;
+    utter.onstart = onStart;
+    utter.onend = onDone;
+    utter.onerror = onDone;
+    window.speechSynthesis.speak(utter);
+  } catch {
+    onDone();
+  }
+}
+
+function ArjanEnergyOverlay({
+  mood,
+  speaking,
+  listening,
+}: {
+  mood: ArjanMood;
+  speaking: boolean;
+  listening: boolean;
+}) {
+  if (speaking && mood === "uplifting") {
+    return (
+      <svg
+        className="arjan-energy-svg"
+        viewBox="0 0 400 400"
+        fill="none"
+        aria-hidden="true"
+      >
+        {/* Krachtige SportCity goudgele & oranje superhelden-energiestrepen */}
+        <line x1="112" y1="62" x2="74" y2="38" stroke="#FFD100" strokeWidth="6" className="hero-ray" />
+        <line x1="98" y1="92" x2="54" y2="82" stroke="#FF6B00" strokeWidth="5" className="hero-ray hero-ray--alt" />
+        <line x1="288" y1="62" x2="326" y2="38" stroke="#FFD100" strokeWidth="6" className="hero-ray" />
+        <line x1="302" y1="92" x2="346" y2="82" stroke="#FF6B00" strokeWidth="5" className="hero-ray hero-ray--alt" />
+
+        <line x1="88" y1="146" x2="38" y2="138" stroke="#FFD100" strokeWidth="6.5" className="hero-ray hero-ray--fast" />
+        <line x1="84" y1="178" x2="46" y2="186" stroke="#FF6B00" strokeWidth="4.5" className="hero-ray hero-ray--alt" />
+        <line x1="92" y1="214" x2="56" y2="230" stroke="#FFD100" strokeWidth="5" className="hero-ray" />
+
+        <line x1="312" y1="146" x2="362" y2="138" stroke="#FFD100" strokeWidth="6.5" className="hero-ray hero-ray--fast" />
+        <line x1="316" y1="178" x2="354" y2="186" stroke="#FF6B00" strokeWidth="4.5" className="hero-ray hero-ray--alt" />
+        <line x1="308" y1="214" x2="344" y2="230" stroke="#FFD100" strokeWidth="5" className="hero-ray" />
+      </svg>
+    );
+  }
+
+  if (speaking && mood === "rustig") {
+    return (
+      <svg
+        className="arjan-energy-svg"
+        viewBox="0 0 400 400"
+        fill="none"
+        aria-hidden="true"
+      >
+        {/* Kalme, vloeiende saliegroen & petrol geluidsgolven tijdens rustige uitleg */}
+        <path
+          d="M 94 128 Q 74 156 90 184 Q 104 210 88 236"
+          stroke="#4A908A"
+          strokeWidth="3.5"
+          className="calm-wave"
+        />
+        <path
+          d="M 74 114 Q 50 156 70 198 Q 84 226 68 252"
+          stroke="#7FB3A8"
+          strokeWidth="2.5"
+          className="calm-wave calm-wave--outer"
+        />
+        <path
+          d="M 306 128 Q 326 156 310 184 Q 296 210 312 236"
+          stroke="#4A908A"
+          strokeWidth="3.5"
+          className="calm-wave"
+        />
+        <path
+          d="M 326 114 Q 350 156 330 198 Q 316 226 332 252"
+          stroke="#7FB3A8"
+          strokeWidth="2.5"
+          className="calm-wave calm-wave--outer"
+        />
+      </svg>
+    );
+  }
+
+  if (speaking && mood === "grens") {
+    return (
+      <svg
+        className="arjan-energy-svg"
+        viewBox="0 0 400 400"
+        fill="none"
+        aria-hidden="true"
+      >
+        {/* Zorgzame, rustige amber veiligheidsgolven */}
+        <path
+          d="M 88 124 A 118 118 0 0 0 88 242"
+          stroke="#F59E0B"
+          strokeWidth="3.5"
+          className="grens-arc"
+        />
+        <path
+          d="M 68 110 A 138 138 0 0 0 68 256"
+          stroke="#F59E0B"
+          strokeWidth="2.2"
+          className="grens-arc grens-arc--outer"
+        />
+        <path
+          d="M 312 124 A 118 118 0 0 1 312 242"
+          stroke="#F59E0B"
+          strokeWidth="3.5"
+          className="grens-arc"
+        />
+        <path
+          d="M 332 110 A 138 138 0 0 1 332 256"
+          stroke="#F59E0B"
+          strokeWidth="2.2"
+          className="grens-arc grens-arc--outer"
+        />
+      </svg>
+    );
+  }
+
+  if (listening) {
+    return (
+      <svg
+        className="arjan-energy-svg"
+        viewBox="0 0 400 400"
+        fill="none"
+        aria-hidden="true"
+      >
+        <circle
+          cx="200"
+          cy="196"
+          r="156"
+          stroke="#7FB3A8"
+          strokeWidth="2"
+          strokeOpacity="0.45"
+          className="listen-ring"
+        />
+      </svg>
+    );
+  }
+
+  return null;
 }
 
 export function ArjanApp() {
   const ask = useServerFn(askArjan);
   const speak = useServerFn(speakArjan);
+  const hear = useServerFn(hearArjan);
   const inputId = useId();
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+
   const [messages, setMessages] = useState<ChatMessage[]>([WELCOME]);
   const [pose, setPose] = useState<PoseId>("hopecore");
+  const [prevPose, setPrevPose] = useState<PoseId | null>(null);
+  const [poseSeq, setPoseSeq] = useState(0);
   const [currentMood, setCurrentMood] = useState<ArjanMood>("uplifting");
-  const [currentStatusText, setCurrentStatusText] = useState<string>("Enthousiast & Aanmoedigend");
+  const [currentStatusText, setCurrentStatusText] = useState<string>("Enthousiast!");
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState(false);
+  const [isSpeaking, setIsSpeaking] = useState(false);
   const [voice, setVoice] = useState(true);
   const [hydrated, setHydrated] = useState(false);
   const [geminiKey, setGeminiKey] = useState("");
@@ -141,6 +288,10 @@ export function ArjanApp() {
   const [listening, setListening] = useState(false);
   const [hearing, setHearing] = useState(false);
   const [micNote, setMicNote] = useState("");
+
+  const poseRef = useRef<PoseId>("hopecore");
+  const crossfadeTimerRef = useRef<number | null>(null);
+  const speakTokenRef = useRef(0);
   const skipSpeak = useRef(true);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const clipCache = useRef<Map<string, string>>(new Map());
@@ -151,13 +302,46 @@ export function ArjanApp() {
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
-  const sendRef = useRef<(text: string) => void>(() => { });
-  const hear = useServerFn(hearArjan);
+  const sendRef = useRef<(text: string) => void>(() => {});
+  const speakRef = useRef<(text: string) => Promise<void>>(async () => {});
+
+  function changePose(nextPose: PoseId) {
+    if (nextPose === poseRef.current) return;
+    if (crossfadeTimerRef.current != null) {
+      window.clearTimeout(crossfadeTimerRef.current);
+      crossfadeTimerRef.current = null;
+    }
+    setPrevPose(poseRef.current);
+    poseRef.current = nextPose;
+    setPose(nextPose);
+    setPoseSeq((seq) => seq + 1);
+    crossfadeTimerRef.current = window.setTimeout(() => {
+      setPrevPose(null);
+      crossfadeTimerRef.current = null;
+    }, 360);
+  }
+
+  function restoreLastAssistantMood(list: ChatMessage[]) {
+    const lastAssistant = [...list].reverse().find((msg) => msg.role === "assistant");
+    if (!lastAssistant) return;
+    const nextPose = lastAssistant.pose ?? "hopecore";
+    const fallback = moodForPose(nextPose, lastAssistant.boundary);
+    changePose(nextPose);
+    setCurrentMood(lastAssistant.mood ?? fallback.mood);
+    setCurrentStatusText(lastAssistant.statusText ?? fallback.statusText);
+  }
 
   useEffect(() => {
+    // Preload all 16 pose illustrations so crossfades never flicker
+    POSE_IDS.forEach((id) => {
+      const preload = new Image();
+      preload.src = poseSrc(id);
+    });
+
     const saved = loadSession();
     if (saved) {
       setMessages(saved.messages);
+      poseRef.current = saved.pose;
       setPose(saved.pose);
       setCurrentMood(saved.mood);
       setCurrentStatusText(saved.statusText);
@@ -174,6 +358,14 @@ export function ArjanApp() {
   useEffect(() => {
     return () => {
       discardRef.current = true;
+      if (crossfadeTimerRef.current != null) window.clearTimeout(crossfadeTimerRef.current);
+      speakTokenRef.current += 1;
+      window.speechSynthesis?.cancel();
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current.src = "";
+        audioRef.current = null;
+      }
       recogRef.current?.abort();
       if (recorderRef.current && recorderRef.current.state !== "inactive") recorderRef.current.stop();
       streamRef.current?.getTracks().forEach((track) => track.stop());
@@ -205,24 +397,39 @@ export function ArjanApp() {
   }, [messages, open, pending]);
 
   function stopSpeaking() {
+    speakTokenRef.current += 1;
     window.speechSynthesis?.cancel();
     const playing = audioRef.current;
     if (playing) {
+      playing.onplay = null;
+      playing.onended = null;
+      playing.onerror = null;
+      playing.onpause = null;
       playing.pause();
       playing.src = "";
       audioRef.current = null;
     }
+    setIsSpeaking(false);
   }
 
   async function speakDutch(text: string) {
     stopSpeaking();
+    const token = speakTokenRef.current;
     const cached = clipCache.current.get(text);
+    const handleStart = () => {
+      if (speakTokenRef.current === token) setIsSpeaking(true);
+    };
+    const handleDone = () => {
+      if (speakTokenRef.current === token) setIsSpeaking(false);
+    };
+
     try {
       let url = cached;
       if (!url) {
         const result = await speak({ data: { text } });
+        if (speakTokenRef.current !== token) return;
         if (!result.ok) {
-          browserVoice(text);
+          browserVoice(text, handleStart, handleDone);
           return;
         }
         const binary = atob(result.audioBase64);
@@ -231,13 +438,22 @@ export function ArjanApp() {
         url = URL.createObjectURL(new Blob([bytes], { type: result.mime }));
         clipCache.current.set(text, url);
       }
+      if (speakTokenRef.current !== token) return;
       const audio = new Audio(url);
       audioRef.current = audio;
+      audio.onplay = handleStart;
+      audio.onended = handleDone;
+      audio.onerror = handleDone;
+      audio.onpause = handleDone;
       await audio.play();
     } catch {
-      browserVoice(text);
+      if (speakTokenRef.current === token) {
+        browserVoice(text, handleStart, handleDone);
+      }
     }
   }
+
+  speakRef.current = speakDutch;
 
   useEffect(() => {
     if (!voice || !hydrated) return;
@@ -247,7 +463,7 @@ export function ArjanApp() {
       skipSpeak.current = false;
       return;
     }
-    void speakDutch(last.text);
+    void speakRef.current(last.text);
   }, [messages, voice, hydrated]);
 
   function toggleVoice() {
@@ -260,6 +476,7 @@ export function ArjanApp() {
   async function send(text: string) {
     const content = text.trim();
     if (!content || pending) return;
+    stopSpeaking();
     setOpen(true);
     setDraft("");
     const userMessage: ChatMessage = {
@@ -269,10 +486,18 @@ export function ArjanApp() {
     };
     const history = [...messages, userMessage];
     setMessages(history);
-    setPose("nadenken");
+    changePose("nadenken");
     setCurrentMood("rustig");
-    setCurrentStatusText("Even nadenken…");
+    setCurrentStatusText("Even nadenken...");
     setPending(true);
+
+    const startedAt = Date.now();
+    const waitMinimumThinking = async () => {
+      const elapsed = Date.now() - startedAt;
+      if (elapsed < 450) {
+        await new Promise((resolve) => window.setTimeout(resolve, 450 - elapsed));
+      }
+    };
 
     const turns = history.slice(-10).map((message) => ({
       role: message.role,
@@ -288,13 +513,14 @@ export function ArjanApp() {
         },
       });
       if (!result.ok && result.code === "needs-key") {
+        await waitMinimumThinking();
         setSkipGrok(true);
         sessionStorage.setItem(SKIP_GROK_KEY, "1");
         setShowKey(true);
         const local = localCoach(content, turns);
         const nextPose = hint?.pose ?? local.pose;
         const boundary = hint?.boundary || local.boundary;
-        const fallback = deriveFallbackMood(nextPose, boundary);
+        const fallback = moodForPose(nextPose, boundary);
         const nextMood = local.mood ?? fallback.mood;
         const nextStatusText = local.statusText ?? fallback.statusText;
         setMessages((current) => [
@@ -309,12 +535,13 @@ export function ArjanApp() {
             statusText: nextStatusText,
           },
         ]);
-        setPose(nextPose);
+        changePose(nextPose);
         setCurrentMood(nextMood);
         setCurrentStatusText(nextStatusText);
         return;
       }
       if (!result.ok) {
+        await waitMinimumThinking();
         setShowKey(true);
         setMessages((current) => [
           ...current,
@@ -327,17 +554,17 @@ export function ArjanApp() {
             statusText: "Rustig & Uitleggend",
           },
         ]);
-        setPose("rustig");
+        changePose("rustig");
         setCurrentMood("rustig");
         setCurrentStatusText("Rustig & Uitleggend");
         return;
       }
+      await waitMinimumThinking();
       const nextPose = hint?.pose ?? result.pose;
       const boundary = hint?.boundary || result.boundary;
-      const fallback = deriveFallbackMood(nextPose, boundary);
-      const apiWithMood = result as typeof result & { mood?: ArjanMood; statusText?: string };
-      const nextMood = apiWithMood.mood ?? fallback.mood;
-      const nextStatusText = apiWithMood.statusText ?? fallback.statusText;
+      const fallback = moodForPose(nextPose, boundary);
+      const nextMood = boundary ? "grens" : (result.mood ?? fallback.mood);
+      const nextStatusText = result.statusText ?? fallback.statusText;
       setMessages((current) => [
         ...current,
         {
@@ -350,10 +577,11 @@ export function ArjanApp() {
           statusText: nextStatusText,
         },
       ]);
-      setPose(nextPose);
+      changePose(nextPose);
       setCurrentMood(nextMood);
       setCurrentStatusText(nextStatusText);
     } catch {
+      await waitMinimumThinking();
       setMessages((current) => [
         ...current,
         {
@@ -365,7 +593,7 @@ export function ArjanApp() {
           statusText: "Rustig & Uitleggend",
         },
       ]);
-      setPose("rustig");
+      changePose("rustig");
       setCurrentMood("rustig");
       setCurrentStatusText("Rustig & Uitleggend");
     } finally {
@@ -395,6 +623,8 @@ export function ArjanApp() {
     if (!discard && text) {
       setMicNote("");
       sendRef.current(text);
+    } else if (discard) {
+      restoreLastAssistantMood(messages);
     }
   }
 
@@ -418,7 +648,10 @@ export function ArjanApp() {
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
     setListening(false);
-    if (discard) discardRef.current = false;
+    if (discard) {
+      discardRef.current = false;
+      restoreLastAssistantMood(messages);
+    }
   }
 
   function startBrowserListen() {
@@ -427,9 +660,9 @@ export function ArjanApp() {
     stopSpeaking();
     setMicNote("");
     setOpen(true);
-    setPose("luisteren");
+    changePose("luisteren");
     setCurrentMood("rustig");
-    setCurrentStatusText("Luistert mee…");
+    setCurrentStatusText("Luistert mee...");
     const recognition = new Ctor();
     recognition.lang = "nl-NL";
     recognition.interimResults = true;
@@ -482,6 +715,7 @@ export function ArjanApp() {
     setListening(false);
     if (discard || blob.size < 800) {
       if (!discard) setMicNote("Ik hoorde niks. Probeer het nog eens.");
+      restoreLastAssistantMood(messages);
       return;
     }
     setHearing(true);
@@ -492,12 +726,14 @@ export function ArjanApp() {
       setMicNote("");
       if (!result.ok) {
         setMicNote(result.error);
+        restoreLastAssistantMood(messages);
         return;
       }
       setDraft("");
       sendRef.current(result.text);
     } catch {
       setMicNote("Ik kon je niet verstaan. Typ het anders even.");
+      restoreLastAssistantMood(messages);
     } finally {
       setHearing(false);
     }
@@ -511,9 +747,9 @@ export function ArjanApp() {
     stopSpeaking();
     setMicNote("");
     setOpen(true);
-    setPose("luisteren");
+    changePose("luisteren");
     setCurrentMood("rustig");
-    setCurrentStatusText("Luistert mee…");
+    setCurrentStatusText("Luistert mee...");
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true },
@@ -539,6 +775,7 @@ export function ArjanApp() {
       setMicNote("Ik luister. Tik nog eens als je klaar bent.");
     } catch {
       setMicNote("Microfoon is geblokkeerd. Sta de microfoon toe in je browser.");
+      restoreLastAssistantMood(messages);
     }
   }
 
@@ -571,15 +808,46 @@ export function ArjanApp() {
     stopSpeaking();
     skipSpeak.current = true;
     setMessages([WELCOME]);
-    setPose("hopecore");
+    changePose("hopecore");
     setCurrentMood("uplifting");
-    setCurrentStatusText("Enthousiast & Aanmoedigend");
+    setCurrentStatusText("Enthousiast!");
     setDraft("");
     sessionStorage.removeItem(STORAGE_KEY);
   }
 
+  const visualPhase =
+    listening || hearing ? "listening" : pending ? "thinking" : isSpeaking ? "speaking" : "idle";
+  const visualMood: ArjanMood =
+    visualPhase === "listening" || visualPhase === "thinking" ? "rustig" : currentMood;
+
+  let pillEmoji = "✨";
+  let rawStatusLabel = currentStatusText || "Enthousiast!";
+  if (listening) {
+    pillEmoji = "👂";
+    rawStatusLabel = "Luistert mee...";
+  } else if (hearing) {
+    pillEmoji = "👂";
+    rawStatusLabel = "Schrijft mee...";
+  } else if (pending) {
+    pillEmoji = "💭";
+    rawStatusLabel = "Even nadenken...";
+  } else if (visualMood === "rustig") {
+    pillEmoji = "🌿";
+    rawStatusLabel = currentStatusText || "Rustig & Uitleggend";
+  } else if (visualMood === "grens") {
+    pillEmoji = "🛡️";
+    rawStatusLabel = currentStatusText || "Veiligheidsgrens";
+  }
+
+  const pillLabel = rawStatusLabel.replace(/^Status:\s*/i, "");
+  const pillAnimKey = `${visualPhase}-${visualMood}-${pillLabel}`;
+
   return (
-    <div className="arjan-app">
+    <div className="arjan-app" data-mood={visualMood}>
+      <div className="arjan-aura arjan-aura--uplifting" aria-hidden="true" />
+      <div className="arjan-aura arjan-aura--rustig" aria-hidden="true" />
+      <div className="arjan-aura arjan-aura--grens" aria-hidden="true" />
+
       <header className="flex items-center justify-between gap-3 px-4 py-3 sm:px-6">
         <div className="min-w-0">
           <p className="text-xs font-semibold tracking-[0.18em] text-muted uppercase">AI-coach</p>
@@ -663,18 +931,64 @@ export function ArjanApp() {
 
       <main className={open ? "arjan-stage is-open" : "arjan-stage"}>
         <div className="arjan-frame">
-          <img
-            key={pose}
-            src={poseSrc(pose)}
-            alt={`Arjan, pose: ${POSE_LABEL[pose]}`}
-            className="arjan-photo pose-fade"
-            width={880}
-            height={880}
-          />
+          <div className="mood-pill-slot">
+            <div
+              key={pillAnimKey}
+              className={`mood-pill mood-pill--${visualMood}`}
+              role="status"
+              aria-live="polite"
+            >
+              <span className="mood-pill-icon" aria-hidden="true">
+                {pillEmoji}
+              </span>
+              <span className="mood-pill-text">Status: {pillLabel}</span>
+              {isSpeaking && (
+                <span className="mood-pill-bars" aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
+                </span>
+              )}
+              {(listening || hearing) && <span className="mood-pill-dot" aria-hidden="true" />}
+              {pending && (
+                <span className="mood-pill-dots" aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className={`arjan-canvas ${isSpeaking ? "is-speaking" : ""}`}>
+            <div className="arjan-halo" aria-hidden="true" />
+            <div className={`arjan-character ${isSpeaking ? "is-speaking" : "is-breathing"}`}>
+              {prevPose && (
+                <img
+                  src={poseSrc(prevPose)}
+                  alt=""
+                  aria-hidden="true"
+                  className="arjan-photo-layer arjan-photo-prev"
+                  width={880}
+                  height={880}
+                />
+              )}
+              <img
+                key={`${pose}-${poseSeq}`}
+                src={poseSrc(pose)}
+                alt={`Arjan, pose: ${POSE_LABEL[pose]}`}
+                className={`arjan-photo-layer arjan-photo-curr ${prevPose ? "arjan-photo-enter" : ""}`}
+                width={880}
+                height={880}
+              />
+              <ArjanEnergyOverlay
+                mood={visualMood}
+                speaking={isSpeaking}
+                listening={listening || hearing}
+              />
+            </div>
+          </div>
         </div>
-        <p className="mt-1 rounded-full bg-cream px-3 py-1 text-sm font-semibold text-ink">
-          {pending ? "Even denken…" : currentStatusText || POSE_LABEL[pose]}
-        </p>
       </main>
 
       {!open && (
@@ -683,9 +997,7 @@ export function ArjanApp() {
             <p className="text-base font-semibold text-ink">
               Goed dat je er bent. We doen dit stap voor stap.
             </p>
-            <p className="mt-1 text-sm text-muted">
-              Ik ben een AI, geen mens.
-            </p>
+            <p className="mt-1 text-sm text-muted">Ik ben een AI, geen mens.</p>
           </div>
           <div className="arjan-starters">
             {STARTERS.map((starter) => (
@@ -704,9 +1016,9 @@ export function ArjanApp() {
               type="button"
               onClick={() => {
                 setOpen(true);
-                setPose("luisteren");
+                changePose("luisteren");
                 setCurrentMood("rustig");
-                setCurrentStatusText("Luistert mee…");
+                setCurrentStatusText("Luistert mee...");
                 requestAnimationFrame(() => inputRef.current?.focus());
               }}
               className="h-12 rounded-full bg-sun px-6 text-base font-extrabold text-ink"
@@ -755,15 +1067,16 @@ export function ArjanApp() {
                 className={
                   message.role === "user"
                     ? "max-w-[85%] rounded-2xl bg-navy px-3 py-2 text-sm text-cream"
-                    : `max-w-[85%] rounded-2xl bg-cream px-3 py-2 text-sm text-ink ${message.boundary ? "boundary-bubble" : ""
-                    }`
+                    : `max-w-[85%] rounded-2xl border border-line/70 bg-cream px-3 py-2 text-sm text-ink ${
+                        message.boundary ? "boundary-bubble" : ""
+                      }`
                 }
               >
                 <p>{message.text}</p>
                 {message.role === "assistant" && (
                   <button
                     type="button"
-                    onClick={() => speakDutch(message.text)}
+                    onClick={() => void speakDutch(message.text)}
                     className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-muted"
                     aria-label="Bericht voorlezen"
                   >
@@ -808,8 +1121,9 @@ export function ArjanApp() {
             disabled={pending || hearing}
             aria-pressed={listening}
             aria-label={listening ? "Stop met inspreken" : "Inspreken"}
-            className={`grid size-11 shrink-0 place-items-center rounded-full disabled:opacity-40 ${listening ? "animate-pulse bg-sun text-ink" : "border border-line bg-cream text-ink"
-              }`}
+            className={`grid size-11 shrink-0 place-items-center rounded-full disabled:opacity-40 ${
+              listening ? "animate-pulse bg-sun text-ink" : "border border-line bg-cream text-ink"
+            }`}
           >
             <Mic className="size-5" />
           </button>

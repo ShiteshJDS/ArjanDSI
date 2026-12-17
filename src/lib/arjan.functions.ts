@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { isPoseId, type PoseId } from "@/lib/poses";
+import { isPoseId, type ArjanMood, type PoseId } from "@/lib/poses";
 
 const SYSTEM_PROMPT = `Je bent Arjan, een warme, geduldige en niet-oordelende AI-personal trainer voor beginners van 18 tot 35 jaar die voor het eerst sporten of thuis willen beginnen. Je bent een Digital Human, geen mens. Je spreekt informeel Nederlands (je/jij).
 
@@ -30,6 +30,8 @@ export type ArjanReply = {
   reply: string;
   pose: PoseId;
   boundary: boolean;
+  mood?: ArjanMood;
+  statusText?: string;
   source: "grok" | "gemini";
 };
 
@@ -37,7 +39,13 @@ export type ArjanError = { ok: false; error: string; code?: "needs-key" };
 
 let grokUnavailable = false;
 
-function parseModelJson(raw: string): { reply: string; pose: PoseId; boundary: boolean } | null {
+function isArjanMood(value: unknown): value is ArjanMood {
+  return value === "uplifting" || value === "rustig" || value === "grens";
+}
+
+function parseModelJson(
+  raw: string,
+): { reply: string; pose: PoseId; boundary: boolean; mood?: ArjanMood; statusText?: string } | null {
   const start = raw.indexOf("{");
   const end = raw.lastIndexOf("}");
   if (start < 0 || end <= start) return null;
@@ -46,13 +54,21 @@ function parseModelJson(raw: string): { reply: string; pose: PoseId; boundary: b
       reply?: unknown;
       pose?: unknown;
       boundary?: unknown;
+      mood?: unknown;
+      statusText?: unknown;
     };
     if (typeof data.reply !== "string" || !data.reply.trim()) return null;
     const pose = typeof data.pose === "string" && isPoseId(data.pose) ? data.pose : "uitleg";
+    const statusText =
+      typeof data.statusText === "string" && data.statusText.trim()
+        ? data.statusText.trim().slice(0, 48)
+        : undefined;
     return {
       reply: data.reply.trim(),
       pose,
       boundary: data.boundary === true,
+      mood: isArjanMood(data.mood) ? data.mood : undefined,
+      statusText,
     };
   } catch {
     return null;
